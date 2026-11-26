@@ -23,10 +23,17 @@ struct {
   struct run *freelist;
 } kmem;
 
+// contador de referencias por página
+struct {
+  struct spinlock lock;
+  int count[(PHYSTOP - KERNBASE) / PGSIZE]; // tamaño es la cantidad de páginas en memoria
+} refcount;
+
 void
 kinit()
 {
   initlock(&kmem.lock, "kmem");
+  initlock(&refcount.lock, "refcount");
   freerange(end, (void *)PHYSTOP);
 }
 
@@ -35,8 +42,13 @@ freerange(void *pa_start, void *pa_end)
 {
   char *p;
   p = (char *)PGROUNDUP((uint64)pa_start);
-  for (; p + PGSIZE <= (char *)pa_end; p += PGSIZE)
+  for (; p + PGSIZE <= (char *)pa_end; p += PGSIZE) {
+    acquire(&refcount.lock);
+    // cambiar contador de referencias a 1, kfree() lo cambiará a 0
+    refcount.count[((uint64)p - KERNBASE) / PGSIZE] = 1; // la fórmula transforma la dirección al índice de count[]
+    release(&refcount.lock);
     kfree(p);
+  }
 }
 
 // Free the page of physical memory pointed at by pa,
@@ -54,12 +66,20 @@ kfree(void *pa)
   // Fill with junk to catch dangling refs.
   memset(pa, 1, PGSIZE);
 
-  r = (struct run *)pa;
+  // bajar cuenta de referencias en 1, guardar a nuevo int
+  acquire(&refcount.lock);
+  refcount.count[((uint64)pa - KERNBASE) / PGSIZE]--; // debería quedar como 0 o mayor
+  release(&refcount.lock);
 
-  acquire(&kmem.lock);
-  r->next = kmem.freelist;
-  kmem.freelist = r;
-  release(&kmem.lock);
+  // solo liberar si no quedan referencias
+  if (refcount.count[((uint64)pa - KERNBASE) / PGSIZE] <= 0) {
+    r = (struct run *)pa;
+
+    acquire(&kmem.lock);
+    r->next = kmem.freelist;
+    kmem.freelist = r;
+    release(&kmem.lock);
+  }
 }
 
 // Allocate one 4096-byte page of physical memory.

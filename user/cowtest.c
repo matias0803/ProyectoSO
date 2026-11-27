@@ -74,6 +74,7 @@ int main(int argc, char *argv[]) {
 
     // crear 3 hijos que escriban a todas las páginas
     // 3 hijos de 45 MB cada uno suman 135 MB
+    printf("Iniciando 3 procesos hijo\n");
     for (int i = 0; i < 3; i++) {
         int pid = fork();
         if (pid < 0) {
@@ -84,9 +85,8 @@ int main(int argc, char *argv[]) {
         if (pid == 0) {
             // proceso hijo
 
-            printf("Proceso hijo %d iniciado\n", i + 1);
-
             // escribir valores distintos en cada página
+            // hijo va a ser detenido por el SO debido a falta de memoria
             for (int i = 0; i < assign; i += 4096) { // i funciona como offset
                 mem[i] = i + 2; // número distinto de 1
             }
@@ -103,11 +103,14 @@ int main(int argc, char *argv[]) {
     }
 
     // validar que las páginas del padre no hayan sido alteradas
+    printf("Revisando memoria de padre\n");
     for (int i = 0; i < assign; i += 4096) {
         if (mem[i] != 1) {
             printf("Error: memoria sobreescrita en %d\n", i);
+            exit(1);
         }
-    }    
+    }
+    printf("Memoria padre OK\n");
 
     printf("Test 2 success\n");
 

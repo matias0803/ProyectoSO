@@ -104,3 +104,10 @@ kalloc(void)
   }
   return (void *)r;
 }
+
+// incrementar la cantidad de referencias de una página en 1
+void kerf_inc(void *pa) {
+  acquire(&refcount.lock);
+  refcount.count[((uint64)pa - KERNBASE) / PGSIZE]++;
+  release(&refcount.lock);
+}

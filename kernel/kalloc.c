@@ -59,27 +59,28 @@ void
 kfree(void *pa)
 {
   struct run *r;
+  int remaining;
 
   if (((uint64)pa % PGSIZE) != 0 || (char *)pa < end || (uint64)pa >= PHYSTOP)
     panic("kfree");
 
-  // Fill with junk to catch dangling refs.
-  memset(pa, 1, PGSIZE);
-
-  // bajar cuenta de referencias en 1, guardar a nuevo int
+  // Cambio verifica referencias bajo el lock
+  uint64 index = ((uint64)pa - KERNBASE) / PGSIZE;
   acquire(&refcount.lock);
-  refcount.count[((uint64)pa - KERNBASE) / PGSIZE]--; // debería quedar como 0 o mayor
+  if (refcount.count[index] <= 0)
+    panic("kfree: invalid reference count");
+  remaining = --refcount.count[index];
   release(&refcount.lock);
+  if (remaining != 0)
+    return;
 
-  // solo liberar si no quedan referencias
-  if (refcount.count[((uint64)pa - KERNBASE) / PGSIZE] <= 0) {
-    r = (struct run *)pa;
-
-    acquire(&kmem.lock);
-    r->next = kmem.freelist;
-    kmem.freelist = r;
-    release(&kmem.lock);
-  }
+  // Cambio libera la pagina al llegar a cero
+  memset(pa, 1, PGSIZE);
+  r = (struct run *)pa;
+  acquire(&kmem.lock);
+  r->next = kmem.freelist;
+  kmem.freelist = r;
+  release(&kmem.lock);
 }
 
 // Allocate one 4096-byte page of physical memory.
@@ -100,13 +101,16 @@ kalloc(void)
     memset((char *)r, 5, PGSIZE); // fill with junk
     acquire(&refcount.lock);
     refcount.count[((uint64)r - KERNBASE) / PGSIZE] = 1; // asignar 1 referencia a la nueva página
-    release(&refcount);
+    // Cambio libera el lock correcto
+    release(&refcount.lock);
   }
   return (void *)r;
 }
 
-// incrementar la cantidad de referencias de una página en 1
-void kerf_inc(void *pa) {
+// Cambio unifica el nombre de la funcion
+void
+kref_inc(void *pa)
+{
   acquire(&refcount.lock);
   refcount.count[((uint64)pa - KERNBASE) / PGSIZE]++;
   release(&refcount.lock);

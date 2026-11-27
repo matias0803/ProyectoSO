@@ -9,15 +9,15 @@
 #include "fs.h"
 
 /*
- * the kernel's page table.
+ * Tabla de paginas del kernel
  */
 pagetable_t kernel_pagetable;
 
-extern char etext[]; // kernel.ld sets this to end of kernel code.
+extern char etext[]; // El enlazador ubica etext al final del codigo del kernel
 
-extern char trampoline[]; // trampoline.S
+extern char trampoline[]; // Codigo ensamblador del trampolin
 
-// Make a direct-map page table for the kernel.
+// Crea una tabla de paginas con mapeo directo para el kernel
 pagetable_t
 kvmmake(void)
 {
@@ -26,35 +26,35 @@ kvmmake(void)
   kpgtbl = (pagetable_t)kalloc();
   memset(kpgtbl, 0, PGSIZE);
 
-  // uart registers
+  // Registros de la UART
   kvmmap(kpgtbl, UART0, UART0, PGSIZE, PTE_R | PTE_W);
 
-  // virtio mmio disk interface
+  // Interfaz del disco VirtIO con registros mapeados en memoria
   kvmmap(kpgtbl, VIRTIO0, VIRTIO0, PGSIZE, PTE_R | PTE_W);
 
-  // PLIC
+  // Controlador de interrupciones PLIC
   kvmmap(kpgtbl, PLIC, PLIC, 0x4000000, PTE_R | PTE_W);
 
-  // map kernel text executable and read-only.
+  // Mapea el codigo del kernel como ejecutable y de solo lectura
   kvmmap(kpgtbl, KERNBASE, KERNBASE, (uint64)etext - KERNBASE, PTE_R | PTE_X);
 
-  // map kernel data and the physical RAM we'll make use of.
+  // Mapea los datos del kernel y la memoria fisica que utiliza
   kvmmap(kpgtbl, (uint64)etext, (uint64)etext, PHYSTOP - (uint64)etext,
          PTE_R | PTE_W);
 
-  // map the trampoline for trap entry/exit to
-  // the highest virtual address in the kernel.
+  // Mapea el trampolin para la entrada y salida de excepciones
+  // Usa la direccion virtual mas alta del kernel
   kvmmap(kpgtbl, TRAMPOLINE, (uint64)trampoline, PGSIZE, PTE_R | PTE_X);
 
-  // allocate and map a kernel stack for each process.
+  // Reserva y mapea una pila del kernel para cada proceso
   proc_mapstacks(kpgtbl);
 
   return kpgtbl;
 }
 
-// add a mapping to the kernel page table.
-// only used when booting.
-// does not flush TLB or enable paging.
+// Agrega un mapeo a la tabla de paginas del kernel
+// Se usa durante el arranque
+// Conserva el estado de la TLB y el estado de la paginacion
 void
 kvmmap(pagetable_t kpgtbl, uint64 va, uint64 pa, uint64 sz, int perm)
 {
@@ -62,39 +62,39 @@ kvmmap(pagetable_t kpgtbl, uint64 va, uint64 pa, uint64 sz, int perm)
     panic("kvmmap");
 }
 
-// Initialize the kernel_pagetable, shared by all CPUs.
+// Inicializa la tabla de paginas del kernel que comparten las CPU
 void
 kvminit(void)
 {
   kernel_pagetable = kvmmake();
 }
 
-// Switch the current CPU's h/w page table register to
-// the kernel's page table, and enable paging.
+// Carga en la CPU actual la tabla de paginas del kernel
+// Habilita la paginacion
 void
 kvminithart()
 {
-  // wait for any previous writes to the page table memory to finish.
+  // Espera que terminen las escrituras previas en la tabla de paginas
   sfence_vma();
 
   w_satp(MAKE_SATP(kernel_pagetable));
 
-  // flush stale entries from the TLB.
+  // Invalida las entradas antiguas de la TLB
   sfence_vma();
 }
 
-// Return the address of the PTE in page table pagetable
-// that corresponds to virtual address va.  If alloc!=0,
-// create any required page-table pages.
+// Devuelve la direccion de la PTE en la tabla de paginas
+// Busca la entrada que corresponde a la direccion virtual va
+// Si alloc es distinto de cero crea las tablas necesarias
 //
-// The risc-v Sv39 scheme has three levels of page-table
-// pages. A page-table page contains 512 64-bit PTEs.
-// A 64-bit virtual address is split into five fields:
-//   39..63 -- must be zero.
-//   30..38 -- 9 bits of level-2 index.
-//   21..29 -- 9 bits of level-1 index.
-//   12..20 -- 9 bits of level-0 index.
-//    0..11 -- 12 bits of byte offset within the page.
+// El esquema RISC V Sv39 usa tres niveles de tablas de paginas
+// Cada tabla contiene 512 entradas de 64 bits
+// Una direccion virtual de 64 bits se divide en cinco campos
+// Los bits 39 a 63 deben ser cero
+// Los bits 30 a 38 indican el indice del nivel 2
+// Los bits 21 a 29 indican el indice del nivel 1
+// Los bits 12 a 20 indican el indice del nivel 0
+// Los bits 0 a 11 indican el desplazamiento dentro de la pagina
 pte_t *
 walk(pagetable_t pagetable, uint64 va, int alloc)
 {
@@ -115,9 +115,9 @@ walk(pagetable_t pagetable, uint64 va, int alloc)
   return &pagetable[PX(0, va)];
 }
 
-// Look up a virtual address, return the physical address,
-// or 0 if not mapped.
-// Can only be used to look up user pages.
+// Busca la direccion fisica que corresponde a una direccion virtual
+// Devuelve cero si la direccion no esta mapeada
+// Solo consulta paginas de usuario
 uint64
 walkaddr(pagetable_t pagetable, uint64 va)
 {
@@ -138,11 +138,11 @@ walkaddr(pagetable_t pagetable, uint64 va)
   return pa;
 }
 
-// Create PTEs for virtual addresses starting at va that refer to
-// physical addresses starting at pa.
-// va and size MUST be page-aligned.
-// Returns 0 on success, -1 if walk() couldn't
-// allocate a needed page-table page.
+// Crea entradas para las direcciones virtuales a partir de va
+// Las entradas apuntan a las direcciones fisicas a partir de pa
+// La direccion va y el tamano deben estar alineados al tamano de pagina
+// Devuelve cero si tiene exito
+// Devuelve menos uno si walk no logra reservar una tabla de paginas
 int
 mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
 {
@@ -174,8 +174,8 @@ mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
   return 0;
 }
 
-// create an empty user page table.
-// returns 0 if out of memory.
+// Crea una tabla de paginas de usuario vacia
+// Devuelve cero si falta memoria
 pagetable_t
 uvmcreate()
 {
@@ -187,9 +187,9 @@ uvmcreate()
   return pagetable;
 }
 
-// Remove npages of mappings starting from va. va must be
-// page-aligned. It's OK if the mappings don't exist.
-// Optionally free the physical memory.
+// Elimina npages mapeos a partir de va
+// La direccion va debe estar alineada y se omiten los mapeos ausentes
+// Libera la memoria fisica si se solicita
 void
 uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
 {
@@ -200,9 +200,9 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
     panic("uvmunmap: not aligned");
 
   for (a = va; a < va + npages * PGSIZE; a += PGSIZE) {
-    if ((pte = walk(pagetable, a, 0)) == 0) // leaf page table entry allocated?
+    if ((pte = walk(pagetable, a, 0)) == 0) // Omite las entradas hoja que no existen
       continue;
-    if ((*pte & PTE_V) == 0) // has physical page been allocated?
+    if ((*pte & PTE_V) == 0) // Omite las paginas fisicas sin asignar
       continue;
     if (do_free) {
       uint64 pa = PTE2PA(*pte);
@@ -212,8 +212,8 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
   }
 }
 
-// Allocate PTEs and physical memory to grow a process from oldsz to
-// newsz, which need not be page aligned.  Returns new size or 0 on error.
+// Reserva entradas y memoria fisica para aumentar el tamano del proceso
+// El nuevo tamano puede estar desalineado y se devuelve cero si falla
 uint64
 uvmalloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz, int xperm)
 {
@@ -241,10 +241,10 @@ uvmalloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz, int xperm)
   return newsz;
 }
 
-// Deallocate user pages to bring the process size from oldsz to
-// newsz.  oldsz and newsz need not be page-aligned, nor does newsz
-// need to be less than oldsz.  oldsz can be larger than the actual
-// process size.  Returns the new process size.
+// Libera paginas de usuario para reducir el tamano del proceso
+// Los tamanos pueden estar desalineados y el nuevo puede superar al anterior
+// El tamano anterior puede superar el tamano real del proceso
+// Devuelve el nuevo tamano del proceso
 uint64
 uvmdealloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz)
 {
@@ -259,16 +259,16 @@ uvmdealloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz)
   return newsz;
 }
 
-// Recursively free page-table pages.
-// All leaf mappings must already have been removed.
+// Libera recursivamente las tablas de paginas
+// Requiere que se hayan eliminado todos los mapeos hoja
 void
 freewalk(pagetable_t pagetable)
 {
-  // there are 2^9 = 512 PTEs in a page table.
+  // Cada tabla de paginas tiene 512 entradas
   for (int i = 0; i < 512; i++) {
     pte_t pte = pagetable[i];
     if ((pte & PTE_V) && (pte & (PTE_R | PTE_W | PTE_X)) == 0) {
-      // this PTE points to a lower-level page table.
+      // Esta entrada apunta a una tabla del nivel inferior
       uint64 child = PTE2PA(pte);
       freewalk((pagetable_t)child);
       pagetable[i] = 0;
@@ -279,8 +279,8 @@ freewalk(pagetable_t pagetable)
   kfree((void *)pagetable);
 }
 
-// Free user memory pages,
-// then free page-table pages.
+// Libera las paginas de memoria de usuario
+// Luego libera las tablas de paginas
 void
 uvmfree(pagetable_t pagetable, uint64 sz)
 {
@@ -289,34 +289,35 @@ uvmfree(pagetable_t pagetable, uint64 sz)
   freewalk(pagetable);
 }
 
-// Given a parent process's page table, copy
-// its memory into a child's page table.
-// Copies both the page table and the
-// physical memory.
-// returns 0 on success, -1 on failure.
-// frees any allocated pages on failure.
+// Comparte las paginas fisicas del padre con el hijo
+// Marca como COW las paginas con permiso de escritura en ambas tablas
+// Retorna cero si tiene exito o menos uno tras deshacer los mapeos del hijo
 int
 uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
 {
   pte_t *pte;
   uint64 pa, i;
   uint flags;
-  char *mem;
 
   for (i = 0; i < sz; i += PGSIZE) {
     if ((pte = walk(old, i, 0)) == 0)
-      continue; // page table entry hasn't been allocated
+      continue; // La entrada de la tabla todavia no existe
     if ((*pte & PTE_V) == 0)
-      continue; // physical page hasn't been allocated
+      continue; // La pagina fisica todavia no esta asignada
     pa = PTE2PA(*pte);
     flags = PTE_FLAGS(*pte);
-    if ((mem = kalloc()) == 0)
+    if (flags & PTE_W)
+      flags = (flags & ~PTE_W) | PTE_COW;
+    if (mappages(new, i, PGSIZE, pa, flags) != 0)
       goto err;
-    memmove(mem, (char *)pa, PGSIZE);
-    if (mappages(new, i, PGSIZE, (uint64)mem, flags) != 0) {
-      kfree(mem);
-      goto err;
-    }
+    kref_inc((void *)pa);
+  }
+
+  // Cambia los permisos del padre cuando todos los mapeos del hijo estan listos
+  for (i = 0; i < sz; i += PGSIZE) {
+    pte = walk(old, i, 0);
+    if (pte && (*pte & (PTE_V | PTE_W)) == (PTE_V | PTE_W))
+      *pte = (*pte & ~PTE_W) | PTE_COW;
   }
   return 0;
 
@@ -325,8 +326,8 @@ err:
   return -1;
 }
 
-// mark a PTE invalid for user access.
-// used by exec for the user stack guard page.
+// Quita el permiso de acceso de usuario de una entrada
+// Exec lo usa para proteger la pagina de guarda de la pila
 void
 uvmclear(pagetable_t pagetable, uint64 va)
 {
@@ -338,9 +339,39 @@ uvmclear(pagetable_t pagetable, uint64 va)
   *pte &= ~PTE_U;
 }
 
-// Copy from kernel to user.
-// Copy len bytes from src to virtual address dstva in a given page table.
-// Return 0 on success, -1 on error.
+// Copia una pagina COW y devuelve la direccion fisica de la copia
+// Retorna 0 si el mapeo no admite COW o si no hay memoria
+uint64
+cowresolve(pagetable_t pagetable, uint64 sz, uint64 va)
+{
+  uint64 pa;
+  pte_t *pte;
+  char *mem;
+  uint flags;
+
+  if (va >= sz || va >= MAXVA)
+    return 0;
+  pte = walk(pagetable, PGROUNDDOWN(va), 0);
+  if (pte == 0)
+    return 0;
+  flags = PTE_FLAGS(*pte);
+  if ((flags & (PTE_V | PTE_U | PTE_COW | PTE_W)) !=
+      (PTE_V | PTE_U | PTE_COW))
+    return 0;
+
+  mem = kalloc();
+  if (mem == 0)
+    return 0;
+  pa = PTE2PA(*pte);
+  memmove(mem, (void *)pa, PGSIZE);
+  *pte = PA2PTE((uint64)mem) | ((flags | PTE_W) & ~PTE_COW);
+  kfree((void *)pa);
+  return (uint64)mem;
+}
+
+// Copia desde el kernel al espacio de usuario
+// Copia len bytes desde src a la direccion virtual dstva de la tabla dada
+// Devuelve cero si tiene exito o menos uno si falla
 int
 copyout(pagetable_t pagetable, uint64 psz, uint64 dstva, char *src, uint64 len)
 {
@@ -360,9 +391,12 @@ copyout(pagetable_t pagetable, uint64 psz, uint64 dstva, char *src, uint64 len)
     }
 
     pte = walk(pagetable, va0, 0);
-    // forbid copyout over read-only user text pages.
-    if ((*pte & PTE_W) == 0)
-      return -1;
+    // Separa la pagina COW antes de escribir desde el kernel
+    if ((*pte & PTE_W) == 0) {
+      pa0 = cowresolve(pagetable, psz, va0);
+      if (pa0 == 0)
+        return -1;
+    }
 
     n = PGSIZE - (dstva - va0);
     if (n > len)
@@ -376,9 +410,9 @@ copyout(pagetable_t pagetable, uint64 psz, uint64 dstva, char *src, uint64 len)
   return 0;
 }
 
-// Copy from user to kernel.
-// Copy len bytes to dst from virtual address srcva in a given page table.
-// Return 0 on success, -1 on error.
+// Copia desde el espacio de usuario al kernel
+// Copia len bytes a dst desde la direccion virtual srcva de la tabla dada
+// Devuelve cero si tiene exito o menos uno si falla
 int
 copyin(pagetable_t pagetable, uint64 psz, char *dst, uint64 srcva, uint64 len)
 {
@@ -404,10 +438,10 @@ copyin(pagetable_t pagetable, uint64 psz, char *dst, uint64 srcva, uint64 len)
   return 0;
 }
 
-// Copy a null-terminated string from user to kernel.
-// Copy bytes to dst from virtual address srcva in a given page table,
-// until a '\0', or max.
-// Return 0 on success, -1 on error.
+// Copia una cadena terminada en un byte nulo desde el usuario al kernel
+// Copia a dst desde la direccion virtual srcva de la tabla dada
+// Se detiene al encontrar el byte nulo o alcanzar el limite max
+// Devuelve cero si tiene exito o menos uno si falla
 int
 copyinstr(pagetable_t pagetable, uint64 psz, char *dst, uint64 srcva,
           uint64 max)
@@ -451,10 +485,10 @@ copyinstr(pagetable_t pagetable, uint64 psz, char *dst, uint64 srcva,
   }
 }
 
-// allocate and map user memory if process is referencing a page
-// that was lazily allocated in sys_sbrk().
-// returns 0 if va is invalid or already mapped, or if
-// out of physical memory, and physical address if successful.
+// Reserva y mapea memoria cuando el proceso accede a una pagina
+// La pagina debe corresponder a una reserva diferida de sys sbrk
+// Devuelve cero si va es invalida o si ya esta mapeada
+// Tambien devuelve cero si falta memoria y devuelve la direccion fisica si tiene exito
 uint64
 vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
 {

@@ -10,7 +10,7 @@ struct sleeplock;
 struct stat;
 struct superblock;
 
-// bio.c
+// Cache de bloques de disco
 void            binit(void);
 struct buf*     bread(uint, uint);
 void            brelse(struct buf*);
@@ -18,15 +18,15 @@ void            bwrite(struct buf*);
 void            bpin(struct buf*);
 void            bunpin(struct buf*);
 
-// console.c
+// Consola
 void            consoleinit(void);
 void            consoleintr(int);
 void            consputc(int);
 
-// exec.c
+// Carga y ejecucion de programas
 int             kexec(char*, char**);
 
-// file.c
+// Archivos abiertos
 struct file*    filealloc(void);
 void            fileclose(struct file*);
 struct file*    filedup(struct file*);
@@ -35,7 +35,7 @@ int             fileread(struct file*, uint64, int n);
 int             filestat(struct file*, uint64 addr);
 int             filewrite(struct file*, uint64, int n);
 
-// fs.c
+// Sistema de archivos
 void            fsinit(int);
 int             dirlink(struct inode*, char*, uint);
 struct inode*   dirlookup(struct inode*, char*, uint*);
@@ -56,30 +56,30 @@ int             writei(struct inode*, int, uint64, uint, uint);
 void            itrunc(struct inode*);
 void            ireclaim(int);
 
-// kalloc.c
+// Asignacion de memoria fisica
 void*           kalloc(void);
 void            kfree(void *);
 void            kinit(void);
 void            kref_inc(void *);
 
-// log.c
+// Registro de transacciones del sistema de archivos
 void            initlog(int, struct superblock*);
 void            log_write(struct buf*);
 void            begin_op(void);
 void            end_op(void);
 
-// pipe.c
+// Tuberias
 int             pipealloc(struct file**, struct file**);
 void            pipeclose(struct pipe*, int);
 int             piperead(struct pipe*, uint64, int);
 int             pipewrite(struct pipe*, uint64, int);
 
-// printk.c
+// Salida de diagnostico del kernel
 int             printk(char*, ...) __attribute__ ((format (printf, 1, 2)));
 void            panic(char*) __attribute__((noreturn));
 void            printkinit(void);
 
-// proc.c
+// Procesos
 int             cpuid(void);
 void            kexit(int);
 int             kfork(void);
@@ -105,10 +105,10 @@ int             either_copyout(int user_dst, uint64 dst, void *src, uint64 len);
 int             either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void            procdump(void);
 
-// swtch.S
+// Cambio de contexto en ensamblador
 void            swtch(struct context*, struct context*);
 
-// spinlock.c
+// Cerrojos de espera activa
 void            acquire(struct spinlock*);
 int             holding(struct spinlock*);
 void            initlock(struct spinlock*, char*);
@@ -116,13 +116,13 @@ void            release(struct spinlock*);
 void            push_off(void);
 void            pop_off(void);
 
-// sleeplock.c
+// Cerrojos que permiten dormir al proceso
 void            acquiresleep(struct sleeplock*);
 void            releasesleep(struct sleeplock*);
 int             holdingsleep(struct sleeplock*);
 void            initsleeplock(struct sleeplock*, char*);
 
-// string.c
+// Operaciones con cadenas y memoria
 int             memcmp(const void*, const void*, uint);
 void*           memmove(void*, const void*, uint);
 void*           memset(void*, int, uint);
@@ -131,7 +131,7 @@ int             strlen(const char*);
 int             strncmp(const char*, const char*, uint);
 char*           strncpy(char*, const char*, int);
 
-// syscall.c
+// Llamadas al sistema
 void            argint(int, int*);
 int             argstr(int, char*, int);
 void            argaddr(int, uint64 *);
@@ -139,20 +139,20 @@ int             fetchstr(uint64, char*, int);
 int             fetchaddr(uint64, uint64*);
 void            syscall();
 
-// trap.c
+// Interrupciones y excepciones
 extern uint     ticks;
 void            trapinit(void);
 void            trapinithart(void);
 extern struct spinlock tickslock;
 void            prepare_return(void);
 
-// uart.c
+// Puerto serie UART
 void            uartinit(void);
 void            uartintr(void);
 void            uartwrite(char [], int);
 void            uartputc_sync(int);
 
-// vm.c
+// Memoria virtual
 void            kvminit(void);
 void            kvminithart(void);
 void            kvmmap(pagetable_t, uint64, uint64, uint64, int);
@@ -166,22 +166,23 @@ void            uvmunmap(pagetable_t, uint64, uint64, int);
 void            uvmclear(pagetable_t, uint64);
 pte_t *         walk(pagetable_t, uint64, int);
 uint64          walkaddr(pagetable_t, uint64);
+uint64          cowresolve(pagetable_t, uint64, uint64);
 int             copyout(pagetable_t, uint64, uint64, char *, uint64);
 int             copyin(pagetable_t, uint64, char *, uint64, uint64);
 int             copyinstr(pagetable_t, uint64, char *, uint64, uint64);
 int             ismapped(pagetable_t, uint64);
 uint64          vmfault(pagetable_t, uint64, uint64, int);
 
-// plic.c
+// Controlador de interrupciones PLIC
 void            plicinit(void);
 void            plicinithart(void);
 int             plic_claim(void);
 void            plic_complete(int);
 
-// virtio_disk.c
+// Disco VirtIO
 void            virtio_disk_init(void);
 void            virtio_disk_rw(struct buf *, int);
 void            virtio_disk_intr(void);
 
-// number of elements in fixed-size array
+// Cantidad de elementos de un arreglo de tamano fijo
 #define NELEM(x) (sizeof(x) / sizeof((x)[0]))

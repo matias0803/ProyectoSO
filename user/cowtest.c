@@ -13,6 +13,12 @@ int main(int argc, char *argv[]) {
     // asignar 80 MB de memoria para el proceso
     char* mem = sbrk(assign);
 
+    if (mem == (char*)-1) {
+        // error en asignación
+        printf("Error: sbrk() retorna -1\n");
+        exit(1);
+    }
+
     // inicializar memoria asignada
     for (int i = 0; i < assign; i++) {
         mem[i] = 1;
@@ -55,6 +61,12 @@ int main(int argc, char *argv[]) {
 
     // asignar e inicializar
     mem = sbrk(assign);
+
+    if (mem == (char*)-1) {
+        // error en asignación
+        printf("Error: sbrk() retorna -1\n");
+        exit(1);
+    }
 
     for (int i = 0; i < assign; i++) {
         mem[i] = 1;

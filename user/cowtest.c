@@ -101,5 +101,7 @@ int main(int argc, char *argv[]) {
 
     sbrk(-assign);
 
+    printf("ALL COW TESTS PASSED\n");
+
     exit(0);
 }

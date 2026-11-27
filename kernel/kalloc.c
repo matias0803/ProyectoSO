@@ -96,7 +96,11 @@ kalloc(void)
     kmem.freelist = r->next;
   release(&kmem.lock);
 
-  if (r)
+  if (r) {
     memset((char *)r, 5, PGSIZE); // fill with junk
+    acquire(&refcount.lock);
+    refcount.count[((uint64)r - KERNBASE) / PGSIZE] = 1; // asignar 1 referencia a la nueva página
+    release(&refcount);
+  }
   return (void *)r;
 }
